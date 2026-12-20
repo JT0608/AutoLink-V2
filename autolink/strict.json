@@ -1,0 +1,18 @@
+{
+  "ms": 814,
+  "usage": {
+    "input": 1256,
+    "output": 145,
+    "cached": 1024
+  },
+  "edit": {
+    "destination": "家",
+    "pickup": "东直门",
+    "pickup_minutes": 4,
+    "stop": "charge",
+    "charge_minutes": 12,
+    "deadline": "18:56",
+    "order": "charge_first"
+  },
+  "text": "必须先充电12分钟再到东直门取件4分钟，18:56前到家"
+}

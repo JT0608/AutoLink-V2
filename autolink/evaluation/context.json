@@ -1,0 +1,27 @@
+{
+  "fast": {
+    "destination": "家",
+    "stop": "fast_charge",
+    "max_extra_minutes": 8
+  },
+  "both": {
+    "destination": "家",
+    "stop": "charge",
+    "pickup": "北京南站",
+    "pickup_minutes": 5,
+    "charge_minutes": 15,
+    "order": "pickup_first",
+    "deadline": "19:00",
+    "max_extra_minutes": 10
+  },
+  "missing": {
+    "stop": "fast_charge",
+    "max_extra_minutes": 6
+  },
+  "away": {
+    "destination": "北京西站",
+    "stop": "charge",
+    "charge_minutes": 10,
+    "max_extra_minutes": 7
+  }
+}
