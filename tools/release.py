@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "tools/public-files.txt"
-ARCHIVE = ROOT / ".local" / "AutoLink-V2-0.5.4.zip"
+ARCHIVE = ROOT / ".local" / "AutoLink-V2-0.5.4-voice.zip"
 SECRET = re.compile(
     r"sk-[A-Za-z0-9_-]{18,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"
     r"|(?:LLM_API_KEY|AMAP_API_KEY)\s*=\s*['\"]?[a-zA-Z0-9_-]{16,}"

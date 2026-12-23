@@ -19,7 +19,7 @@ jobs:
           node-version: "22"
       - run: ruff check --select E4,E7,E9,F,I autolink tests tools && ruff format --check autolink tests tools
       - run: python tools/release.py && python tools/metrics.py
-      - run: npm ci && npm run build && npx --no-install playwright-core install --with-deps --only-shell chromium && npm run test:scenes
+      - run: npm ci && npm run build && npx --no-install playwright-core install --with-deps --only-shell chromium && npm run test:scenes && npm run test:voice
         working-directory: web
       - run: python -m pytest -q -W error
       - run: docker compose up --build --wait --wait-timeout 90

@@ -45,4 +45,4 @@ python tools/release.py
 
 ## 发布核对
 
-以 V2 为 Git 仓库根目录。[工作流](../.github/workflows/check.yml)包含静态检查、评分核对、浏览器、Python 与容器测试。远端运行结果以 Actions 页面为准。`python tools/release.py --pack` 从显式清单生成 .local/AutoLink-V2-0.5.4.zip，`--check-zip` 对照文件内容和 SHA-256。检查仅覆盖清单文件及已知敏感模式，新增文件需手动更新清单，并在发布前检查暂存区、图片和历史提交。历史 reports、个人求职材料、运行数据库和完整回执不随包分发。发布前由项目所有者确定许可证。
+以 V2 为 Git 仓库根目录。[工作流](../.github/workflows/check.yml)包含静态检查、评分核对、浏览器、Python 与容器测试。远端运行结果以 Actions 页面为准。`python tools/release.py --pack` 从显式清单生成 .local/AutoLink-V2-0.5.4-voice.zip，`--check-zip` 对照文件内容和 SHA-256。检查仅覆盖清单文件及已知敏感模式，新增文件需手动更新清单，并在发布前检查暂存区、图片和历史提交。历史 reports、个人求职材料、运行数据库和完整回执不随包分发。发布前由项目所有者确定许可证。

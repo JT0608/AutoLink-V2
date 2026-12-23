@@ -5,6 +5,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "test": "node smoke.mjs",
+    "test:voice": "node smoke.mjs --voice",
     "test:scenes": "node smoke.mjs --scenes"
   },
   "dependencies": {

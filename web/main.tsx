@@ -27,6 +27,7 @@ import {
   CirclePlay,
   TriangleAlert,
 } from "lucide-react";
+import { Voice } from "./Voice";
 import { MapView, type Geometry } from "./Map";
 import { labels, ExecutionView, type Execution } from "./Execution";
 import "./style.css";
@@ -168,6 +169,16 @@ async function request(
 const get = async (url: string, data?: unknown) =>
   (await request(url, data)).json();
 function App() {
+  const [driving, setDriving] = useState(
+    () => sessionStorage.getItem("auto-layout") !== "detail",
+  );
+  function layout(simple: boolean) {
+    setDriving(simple);
+    sessionStorage.setItem("auto-layout", simple ? "drive" : "detail");
+    setExpanded(false);
+    setPreviewId(primary || "");
+    setErr("");
+  }
   const [mode, setMode] = useState(""),
     [scene, setScene] = useState(""),
     [now, setNow] = useState(new Date()),
@@ -303,6 +314,7 @@ function App() {
   }
   function runScene(s: (typeof scenes)[number]) {
     if (!demo || busy) return;
+    layout(false);
     setPanel("");
     clear();
     setScene(s.title);
@@ -369,6 +381,38 @@ function App() {
               : "";
   const disabled = busy || old;
   const legs = route && r ? ["起点", ...route.stops, r.intent.destination] : [];
+  const good =
+    !!r && !!route && route.feasible && route.id === primary && !old && !err;
+  const eta = route && time(route.arrival);
+  const destination = r?.intent.destination || "目的地";
+  const spokenTime = eta
+    ? Number(eta.slice(0, 2)) +
+      "点" +
+      (Number(eta.slice(3)) || "整") +
+      (eta.endsWith("00") ? "" : "分")
+    : "";
+  const summary = err
+    ? "操作未完成，请重新检查。"
+    : !r
+      ? "请说出行程需求。"
+      : old
+        ? "这是历史版本，请先恢复最新会话。"
+        : saved
+          ? "行程已保存在本机。"
+          : good
+            ? (demo ? "模拟行程。" : "") +
+              (r.coverage?.failed ? "部分路线未查到。" : "") +
+              [...route.stops, destination].join("，再到") +
+              "，预计" +
+              spokenTime +
+              "到达，" +
+              (route.extra_seconds
+                ? "多开" + minutes(route.extra_seconds) + "分钟。"
+                : "无需绕行。")
+            : r.message +
+              (demo && r.status === "clarify"
+                ? "回放模式可说直接回家或重新规划。"
+                : "");
   const timeline = (
     <div className="timeline">
       {legs.map((name, i) => {
@@ -405,7 +449,7 @@ function App() {
     </div>
   );
   return (
-    <>
+    <div className={driving ? "drive" : "detail"}>
       <header>
         <div className="brand">
           <svg width="40" height="36" viewBox="0 0 40 36">
@@ -423,6 +467,14 @@ function App() {
           {demo ? "模拟回放" : mode ? "在线规划" : "连接中"}
         </span>
         <nav>
+          <button
+            className="layout"
+            disabled={busy}
+            onClick={() => layout(!driving)}
+          >
+            {driving ? <ListChecks /> : <CarFront />}
+            {driving ? "详情" : "驾驶视图"}
+          </button>
           {demo && (
             <button
               className="launch"
@@ -434,17 +486,25 @@ function App() {
               场景演示
             </button>
           )}
-          <button disabled={busy} onClick={() => list()} aria-label="历史会话">
-            <History /> <span>历史会话</span>
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => list(true)}
-            aria-label="我的行程"
-          >
-            <Bookmark />
-            <span>我的行程</span>
-          </button>
+          {!driving && (
+            <>
+              <button
+                disabled={busy}
+                onClick={() => list()}
+                aria-label="历史会话"
+              >
+                <History /> <span>历史会话</span>
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => list(true)}
+                aria-label="我的行程"
+              >
+                <Bookmark />
+                <span>我的行程</span>
+              </button>
+            </>
+          )}
           <b>
             {now.toLocaleTimeString("zh-CN", {
               hour: "2-digit",
@@ -459,14 +519,18 @@ function App() {
           <MapView
             key={(r?.session_id || "") + r?.revision}
             geo={geo[route?.id]}
-            alternatives={opts
-              .filter((o) => o.id !== route?.id && geo[o.id])
-              .map((o) => ({
-                id: o.id,
-                station: o.station,
-                geometry: geo[o.id],
-                feasible: o.feasible,
-              }))}
+            alternatives={
+              driving
+                ? []
+                : opts
+                    .filter((o) => o.id !== route?.id && geo[o.id])
+                    .map((o) => ({
+                      id: o.id,
+                      station: o.station,
+                      geometry: geo[o.id],
+                      feasible: o.feasible,
+                    }))
+            }
             select={setPreviewId}
             demo={demo}
             station={route?.station}
@@ -491,397 +555,538 @@ function App() {
               </span>
             </div>
           )}
-          <div className={"trace" + (expanded ? " open" : "")}>
-            <button
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
-            >
-              <Activity color="#4bdfff" />
-              <strong>执行轨迹</strong>
-              {steps.length > 0 && (
-                <span className="count">{steps.length} 步</span>
-              )}
-              <small>
-                {busy
-                  ? stages.length
-                    ? names[stages.at(-1)!.node] + " 已完成"
-                    : "正在规划…"
-                  : r
-                    ? "模型 " +
-                      r.model_calls +
-                      " 次　" +
-                      (demo ? "模拟地图 " : "地图 ") +
-                      r.map_calls +
-                      " 次"
-                    : "等待输入"}
-              </small>
-              <ChevronUp className={expanded ? "flip" : ""} />
-            </button>
-            {steps.length > 0 && (
-              <ol className="rail" aria-label="执行步骤" aria-live="polite">
-                {steps.map((s, i) => (
-                  <li
-                    key={i}
-                    title={labels[s.name] + " · " + s.ms + " ms"}
-                    className={
-                      [
-                        "no_feasible",
-                        "unavailable",
-                        "partial",
-                        "clarify",
-                      ].includes(String(s.result.status))
-                        ? "attention"
-                        : ""
-                    }
-                  >
-                    <i />
-                    {(
-                      {
-                        parse: "解析",
-                        normalize: "核对",
-                        context: "记忆",
-                        locate: "定位",
-                        search: "搜索",
-                        calculate: "测算",
-                        decision: "决策",
-                      } as Record<string, string>
-                    )[s.name] || s.name}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {expanded && (
-              <article>
-                {(busy || !r?.execution) &&
-                  stages.map((s, i) => (
-                    <div key={i}>
-                      {names[s.node]} <small>累计 {s.elapsed_ms} ms</small>
-                    </div>
-                  ))}
-                {!busy && r && (
-                  <>
-                    {r.execution ? (
-                      <ExecutionView run={r.execution} />
-                    ) : (
-                      <p>{r.trace.join(" → ")}</p>
-                    )}
-                    {r.coverage && r.coverage.total > 0 && (
-                      <p>
-                        经停路线已核算 {r.coverage.succeeded} /{" "}
-                        {r.coverage.total} 条
-                      </p>
-                    )}
-                    {r.calls?.map((c, i) => (
-                      <div key={i}>
-                        {c.tool} · 第 {c.attempt} 次{" "}
-                        <small>
-                          {c.error || "成功"} · {c.ms} ms{" "}
-                          {c.backoff_ms ? "退避 " + c.backoff_ms + " ms" : ""}
-                        </small>
-                      </div>
-                    ))}
-                    {r.warnings.map((w) => (
-                      <p key={w}>{w}</p>
-                    ))}
-                  </>
-                )}
-              </article>
-            )}
-          </div>
-        </div>
-        <aside>
-          <div className="title">
-            <h2>
-              <Route />
-              出行助手
-            </h2>
-            <button disabled={busy} onClick={clear}>
-              <Plus />
-              新会话
-            </button>
-          </div>
-          <div className="scroll" key={(r?.session_id || "") + r?.revision}>
-            {scene && (
-              <div className="sceneLabel">
-                <Layers size={15} />
-                演示 · {scene}
-              </div>
-            )}
-            {r && (
+          {!driving && (
+            <div className={"trace" + (expanded ? " open" : "")}>
               <button
-                disabled={busy}
-                className="query"
-                onClick={() => setPanel("对话记录")}
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
               >
-                <span>{r.text}</span>
-                <small>第 {r.revision} 轮</small>
+                <Activity color="#4bdfff" />
+                <strong>执行轨迹</strong>
+                {steps.length > 0 && (
+                  <span className="count">{steps.length} 步</span>
+                )}
+                <small>
+                  {busy
+                    ? stages.length
+                      ? names[stages.at(-1)!.node] + " 已完成"
+                      : "正在规划…"
+                    : r
+                      ? "模型 " +
+                        r.model_calls +
+                        " 次　" +
+                        (demo ? "模拟地图 " : "地图 ") +
+                        r.map_calls +
+                        " 次"
+                      : "等待输入"}
+                </small>
+                <ChevronUp className={expanded ? "flip" : ""} />
               </button>
-            )}
-            {err && (
-              <p role="alert">
-                {err} <button onClick={() => list()}>查看历史</button>
-              </p>
-            )}
-            {r ? (
-              <>
-                <div className="headline">
-                  <i />
-                  {old
-                    ? saved
-                      ? "已保存快照"
-                      : "历史版本"
-                    : primary && id && id !== primary
-                      ? "候选预览"
-                      : status[r.status]}
-                  {r.intent.deadline && (
-                    <small>
-                      <Clock3 />
-                      {r.intent.deadline} 前到达
-                    </small>
-                  )}
-                </div>
-                <div className="tags">
-                  {constraint && <span>{constraint}</span>}
-                  {r.intent.max_extra_minutes != null && (
-                    <span>绕行 ≤ {r.intent.max_extra_minutes} 分</span>
-                  )}
-                  {r.intent.deadline && route?.feasible && (
-                    <span className="ontime">满足截止时间</span>
-                  )}
-                </div>
-                {r.execution?.source === "probe-01" &&
-                  primary === route?.id &&
-                  route?.stops[0] === r.intent.pickup && (
-                    <p className="reason">
-                      先取件能在截止前到家。先充电是偏好，允许调整。
-                    </p>
-                  )}
-                {(!primary || !route?.feasible) && (
-                  <p className="warn">
-                    {!primary ? r.message : route.conflicts.join("，")}
-                    {!primary &&
-                      route?.conflicts.some((c) => !r.message.includes(c)) && (
-                        <small>当前路线 · {route.conflicts.join("，")}</small>
+              {steps.length > 0 && (
+                <ol className="rail" aria-label="执行步骤" aria-live="polite">
+                  {steps.map((s, i) => (
+                    <li
+                      key={i}
+                      title={labels[s.name] + " · " + s.ms + " ms"}
+                      className={
+                        [
+                          "no_feasible",
+                          "unavailable",
+                          "partial",
+                          "clarify",
+                        ].includes(String(s.result.status))
+                          ? "attention"
+                          : ""
+                      }
+                    >
+                      <i />
+                      {(
+                        {
+                          parse: "解析",
+                          normalize: "核对",
+                          context: "记忆",
+                          locate: "定位",
+                          search: "搜索",
+                          calculate: "测算",
+                          decision: "决策",
+                        } as Record<string, string>
+                      )[s.name] || s.name}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {expanded && (
+                <article>
+                  {(busy || !r?.execution) &&
+                    stages.map((s, i) => (
+                      <div key={i}>
+                        {names[s.node]} <small>累计 {s.elapsed_ms} ms</small>
+                      </div>
+                    ))}
+                  {!busy && r && (
+                    <>
+                      {r.execution ? (
+                        <ExecutionView run={r.execution} />
+                      ) : (
+                        <p>{r.trace.join(" → ")}</p>
                       )}
-                  </p>
-                )}
-                {!!r.coverage?.failed && (
-                  <div className="warn">
-                    {r.coverage.total} 条经停路线中有 {r.coverage.failed}{" "}
-                    条未能核算。{primary ? "仅推荐已验证可行的路线。" : ""}
-                    {!old && (
-                      <button
-                        disabled={disabled}
-                        onClick={() => send("重新规划")}
-                      >
-                        <RotateCw />
-                        重新查询
-                      </button>
-                    )}
-                  </div>
-                )}
-                {route && (
-                  <>
-                    <div className="stats">
-                      <div>
-                        <b>
-                          {minutes(route.drive_seconds) + route.dwell_minutes}
-                        </b>{" "}
-                        分钟<small>行程总时长</small>
-                      </div>
-                      <div>
-                        <b>{time(route.arrival)}</b>
-                        <small>预计到达</small>
-                      </div>
-                      <div>
-                        <b>+{minutes(route.extra_seconds)}</b> 分钟
-                        <small>额外行车</small>
-                      </div>
-                    </div>
-                    {timeline}
-                    {route.station && (
-                      <>
-                        <h3>
-                          充电站对比{" "}
+                      {r.coverage && r.coverage.total > 0 && (
+                        <p>
+                          经停路线已核算 {r.coverage.succeeded} /{" "}
+                          {r.coverage.total} 条
+                        </p>
+                      )}
+                      {r.calls?.map((c, i) => (
+                        <div key={i}>
+                          {c.tool} · 第 {c.attempt} 次{" "}
                           <small>
-                            {r.intent.max_extra_minutes != null
-                              ? "最多绕行 " +
-                                r.intent.max_extra_minutes +
-                                " 分钟"
-                              : "不限绕行"}
+                            {c.error || "成功"} · {c.ms} ms{" "}
+                            {c.backoff_ms ? "退避 " + c.backoff_ms + " ms" : ""}
                           </small>
-                        </h3>
-                        <div className="choices">
-                          {opts.map((o) => (
-                            <button
-                              aria-label={o.station}
-                              title={o.station}
-                              aria-pressed={o === route}
-                              data-feasible={o.feasible}
-                              key={o.id}
-                              className={o === route ? "chosen" : ""}
-                              onClick={() => setPreviewId(o.id)}
-                            >
-                              <strong>
-                                <Zap />
-                                {o.station}
-                              </strong>
-                              <small>
-                                绕行 {minutes(o.extra_seconds)} 分 ·{" "}
-                                {time(o.arrival)} 到达
-                              </small>
-                              <em>
-                                {!o.feasible
-                                  ? "超限"
-                                  : o.id === primary
-                                    ? "推荐"
-                                    : "可选"}
-                              </em>
-                            </button>
-                          ))}
                         </div>
+                      ))}
+                      {r.warnings.map((w) => (
+                        <p key={w}>{w}</p>
+                      ))}
+                    </>
+                  )}
+                </article>
+              )}
+            </div>
+          )}
+        </div>
+        {driving ? (
+          <aside className="drivePanel">
+            <section className={"driveSummary" + (!good && r ? " risk" : "")}>
+              <div className="driveLabel">
+                <i />
+                {busy
+                  ? "正在处理"
+                  : old
+                    ? "历史版本"
+                    : err
+                      ? "操作未完成"
+                      : saved
+                        ? "已保存到本机"
+                        : good
+                          ? "预计到达"
+                          : r
+                            ? status[r.status]
+                            : "准备出发"}
+              </div>
+              {busy ? (
+                <h1>请稍候…</h1>
+              ) : good ? (
+                <>
+                  <h1>
+                    {eta}
+                    <small>
+                      {minutes(route.drive_seconds) + route.dwell_minutes} 分钟
+                    </small>
+                  </h1>
+                  <div className="driveStops">
+                    {[...route.stops, destination].map((name, i) => (
+                      <span key={i}>
+                        {i > 0 && <ArrowRight />}
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                  <p>
+                    {route.extra_seconds
+                      ? "绕行 " + minutes(route.extra_seconds) + " 分钟"
+                      : "无需绕行"}
+                    {r.intent.deadline &&
+                      "　·　" + r.intent.deadline + " 前到达"}
+                    {r.coverage?.failed ? "　·　部分路线未核算" : ""}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="short">
+                    {err
+                      ? "请重试"
+                      : old
+                        ? "查看最新行程"
+                        : r
+                          ? status[r.status]
+                          : "想去哪儿？"}
+                  </h1>
+                  <p>
+                    {err ||
+                      r?.message ||
+                      (demo ? "试试说“直接回家”" : "说出目的地和经停需求")}
+                  </p>
+                </>
+              )}
+            </section>
+            {old ? (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => guard(() => open(r!.session_id))}
+              >
+                恢复最新会话
+              </button>
+            ) : (
+              <>
+                {good ? (
+                  <button
+                    className="primary saveDrive"
+                    onClick={confirm}
+                    disabled={!allowed || saved}
+                  >
+                    {saved ? (
+                      <>
+                        <Check />
+                        已保存
+                      </>
+                    ) : (
+                      <>
+                        <Bookmark />
+                        确认保存
                       </>
                     )}
-                    {!old && (
-                      <button
-                        className="primary"
-                        disabled={
-                          busy ||
-                          (!!saved && route.id === primary) ||
-                          !route.feasible
-                        }
-                        onClick={() =>
-                          allowed
-                            ? setPanel("确认行程")
-                            : send(
-                                "选" +
-                                  ["第一", "第二", "第三"][
-                                    opts.indexOf(route)
-                                  ] +
-                                  "家",
-                              )
-                        }
-                      >
-                        {saved && route.id === primary ? (
-                          <>
-                            <Check />
-                            已保存
-                          </>
-                        ) : route.id === primary || !route.feasible ? (
-                          <>
-                            <Bookmark />
-                            确认行程
-                          </>
-                        ) : (
-                          "选用并重新规划"
-                        )}
-                      </button>
-                    )}
-                    {r.warnings.length > 0 && (
-                      <small className="warning">{r.warnings.join(" ")}</small>
-                    )}
-                  </>
+                  </button>
+                ) : (
+                  r &&
+                  !busy && (
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        r.status === "partial" || r.status === "unavailable"
+                          ? send("重新规划")
+                          : clear()
+                      }
+                    >
+                      {r.status === "partial" || r.status === "unavailable"
+                        ? "重新查询"
+                        : "新建行程"}
+                    </button>
+                  )
+                )}
+                {!panel && (
+                  <Voice
+                    demo={demo}
+                    busy={busy}
+                    revision={r ? r.session_id + "-" + r.revision : ""}
+                    summary={summary}
+                    canSave={good && allowed && !saved}
+                    send={send}
+                    save={confirm}
+                    keyboard={() => setPanel("文字输入")}
+                  />
                 )}
               </>
-            ) : (
-              <div className="empty">
-                <CarFront size={54} />
-                <h2>今天去哪儿？</h2>
-                <p>
-                  {demo
-                    ? "选择示例开始模拟规划"
-                    : "告诉我目的地、经停需求和到达时间"}
-                </p>
-              </div>
             )}
-          </div>
-          {old ? (
-            <button
-              disabled={busy}
-              className="primary"
-              onClick={() => guard(() => open(r!.session_id))}
-            >
-              恢复最新会话
-            </button>
-          ) : (
-            <footer>
-              <div className="quick">
-                {demo && r && route?.station && (
-                  <button
-                    disabled={disabled}
-                    onClick={() => send("重新规划", "partial")}
-                  >
-                    模拟缺失
-                  </button>
-                )}
-                {demo && !r && (
-                  <>
-                    <button onClick={() => send(full)}>取件充电回家</button>
-                    <button onClick={() => send(example)}>回执纠错演示</button>
-                  </>
-                )}
-                {!r && (
-                  <button
-                    onClick={() => send("回家，顺路找快充，最多绕10分钟")}
-                  >
-                    顺路快充
-                  </button>
-                )}
-                {demo && r && (
-                  <button
-                    disabled={disabled}
-                    onClick={() =>
-                      send("重新规划", r.traffic ? "clear" : "traffic")
-                    }
-                  >
-                    {r.traffic ? "恢复路况" : "模拟拥堵"}
-                  </button>
-                )}
-                {hasPickup && (
-                  <button
-                    disabled={disabled}
-                    onClick={() => send("快递明天拿，充电时间不变")}
-                  >
-                    取消取件
-                  </button>
-                )}
-                {r && (
-                  <button disabled={disabled} onClick={() => send("重新规划")}>
-                    <RotateCw />
-                    重新规划
-                  </button>
-                )}
-                {demo && (
-                  <button onClick={() => setPanel("回放语句")}>示例</button>
-                )}
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  send(draft);
-                }}
-              >
-                <input
-                  aria-label="输入行程需求"
-                  placeholder={
-                    busy
-                      ? "正在规划…"
-                      : demo
-                        ? "输入回放语句，或选择示例"
-                        : "输入行程需求或修改计划…"
-                  }
-                  disabled={disabled}
-                  maxLength={500}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                />
-                <button aria-label="发送" disabled={disabled || !draft.trim()}>
-                  <Send />
+          </aside>
+        ) : (
+          <aside>
+            <div className="title">
+              <h2>
+                <Route />
+                出行助手
+              </h2>
+              <button disabled={busy} onClick={clear}>
+                <Plus />
+                新会话
+              </button>
+            </div>
+            <div className="scroll" key={(r?.session_id || "") + r?.revision}>
+              {scene && (
+                <div className="sceneLabel">
+                  <Layers size={15} />
+                  演示 · {scene}
+                </div>
+              )}
+              {r && (
+                <button
+                  disabled={busy}
+                  className="query"
+                  onClick={() => setPanel("对话记录")}
+                >
+                  <span>{r.text}</span>
+                  <small>第 {r.revision} 轮</small>
                 </button>
-              </form>
-            </footer>
-          )}
-        </aside>
+              )}
+              {err && (
+                <p role="alert">
+                  {err} <button onClick={() => list()}>查看历史</button>
+                </p>
+              )}
+              {r ? (
+                <>
+                  <div className="headline">
+                    <i />
+                    {old
+                      ? saved
+                        ? "已保存快照"
+                        : "历史版本"
+                      : primary && id && id !== primary
+                        ? "候选预览"
+                        : status[r.status]}
+                    {r.intent.deadline && (
+                      <small>
+                        <Clock3 />
+                        {r.intent.deadline} 前到达
+                      </small>
+                    )}
+                  </div>
+                  <div className="tags">
+                    {constraint && <span>{constraint}</span>}
+                    {r.intent.max_extra_minutes != null && (
+                      <span>绕行 ≤ {r.intent.max_extra_minutes} 分</span>
+                    )}
+                    {r.intent.deadline && route?.feasible && (
+                      <span className="ontime">满足截止时间</span>
+                    )}
+                  </div>
+                  {r.execution?.source === "probe-01" &&
+                    primary === route?.id &&
+                    route?.stops[0] === r.intent.pickup && (
+                      <p className="reason">
+                        先取件能在截止前到家。先充电是偏好，允许调整。
+                      </p>
+                    )}
+                  {(!primary || !route?.feasible) && (
+                    <p className="warn">
+                      {!primary ? r.message : route.conflicts.join("，")}
+                      {!primary &&
+                        route?.conflicts.some(
+                          (c) => !r.message.includes(c),
+                        ) && (
+                          <small>当前路线 · {route.conflicts.join("，")}</small>
+                        )}
+                    </p>
+                  )}
+                  {!!r.coverage?.failed && (
+                    <div className="warn">
+                      {r.coverage.total} 条经停路线中有 {r.coverage.failed}{" "}
+                      条未能核算。{primary ? "仅推荐已验证可行的路线。" : ""}
+                      {!old && (
+                        <button
+                          disabled={disabled}
+                          onClick={() => send("重新规划")}
+                        >
+                          <RotateCw />
+                          重新查询
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {route && (
+                    <>
+                      <div className="stats">
+                        <div>
+                          <b>
+                            {minutes(route.drive_seconds) + route.dwell_minutes}
+                          </b>{" "}
+                          分钟<small>行程总时长</small>
+                        </div>
+                        <div>
+                          <b>{time(route.arrival)}</b>
+                          <small>预计到达</small>
+                        </div>
+                        <div>
+                          <b>+{minutes(route.extra_seconds)}</b> 分钟
+                          <small>额外行车</small>
+                        </div>
+                      </div>
+                      {timeline}
+                      {route.station && (
+                        <>
+                          <h3>
+                            充电站对比{" "}
+                            <small>
+                              {r.intent.max_extra_minutes != null
+                                ? "最多绕行 " +
+                                  r.intent.max_extra_minutes +
+                                  " 分钟"
+                                : "不限绕行"}
+                            </small>
+                          </h3>
+                          <div className="choices">
+                            {opts.map((o) => (
+                              <button
+                                aria-label={o.station}
+                                title={o.station}
+                                aria-pressed={o === route}
+                                data-feasible={o.feasible}
+                                key={o.id}
+                                className={o === route ? "chosen" : ""}
+                                onClick={() => setPreviewId(o.id)}
+                              >
+                                <strong>
+                                  <Zap />
+                                  {o.station}
+                                </strong>
+                                <small>
+                                  绕行 {minutes(o.extra_seconds)} 分 ·{" "}
+                                  {time(o.arrival)} 到达
+                                </small>
+                                <em>
+                                  {!o.feasible
+                                    ? "超限"
+                                    : o.id === primary
+                                      ? "推荐"
+                                      : "可选"}
+                                </em>
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                      {!old && (
+                        <button
+                          className="primary"
+                          disabled={
+                            busy ||
+                            (!!saved && route.id === primary) ||
+                            !route.feasible
+                          }
+                          onClick={() =>
+                            allowed
+                              ? setPanel("确认行程")
+                              : send(
+                                  "选" +
+                                    ["第一", "第二", "第三"][
+                                      opts.indexOf(route)
+                                    ] +
+                                    "家",
+                                )
+                          }
+                        >
+                          {saved && route.id === primary ? (
+                            <>
+                              <Check />
+                              已保存
+                            </>
+                          ) : route.id === primary || !route.feasible ? (
+                            <>
+                              <Bookmark />
+                              确认行程
+                            </>
+                          ) : (
+                            "选用并重新规划"
+                          )}
+                        </button>
+                      )}
+                      {r.warnings.length > 0 && (
+                        <small className="warning">
+                          {r.warnings.join(" ")}
+                        </small>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <div className="empty">
+                  <CarFront size={54} />
+                  <h2>今天去哪儿？</h2>
+                  <p>
+                    {demo
+                      ? "选择示例开始模拟规划"
+                      : "告诉我目的地、经停需求和到达时间"}
+                  </p>
+                </div>
+              )}
+            </div>
+            {old ? (
+              <button
+                disabled={busy}
+                className="primary"
+                onClick={() => guard(() => open(r!.session_id))}
+              >
+                恢复最新会话
+              </button>
+            ) : (
+              <footer>
+                <div className="quick">
+                  {demo && r && route?.station && (
+                    <button
+                      disabled={disabled}
+                      onClick={() => send("重新规划", "partial")}
+                    >
+                      模拟缺失
+                    </button>
+                  )}
+                  {demo && !r && (
+                    <>
+                      <button onClick={() => send(full)}>取件充电回家</button>
+                      <button onClick={() => send(example)}>
+                        回执纠错演示
+                      </button>
+                    </>
+                  )}
+                  {!r && (
+                    <button
+                      onClick={() => send("回家，顺路找快充，最多绕10分钟")}
+                    >
+                      顺路快充
+                    </button>
+                  )}
+                  {demo && r && (
+                    <button
+                      disabled={disabled}
+                      onClick={() =>
+                        send("重新规划", r.traffic ? "clear" : "traffic")
+                      }
+                    >
+                      {r.traffic ? "恢复路况" : "模拟拥堵"}
+                    </button>
+                  )}
+                  {hasPickup && (
+                    <button
+                      disabled={disabled}
+                      onClick={() => send("快递明天拿，充电时间不变")}
+                    >
+                      取消取件
+                    </button>
+                  )}
+                  {r && (
+                    <button
+                      disabled={disabled}
+                      onClick={() => send("重新规划")}
+                    >
+                      <RotateCw />
+                      重新规划
+                    </button>
+                  )}
+                  {demo && (
+                    <button onClick={() => setPanel("回放语句")}>示例</button>
+                  )}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    send(draft);
+                  }}
+                >
+                  <input
+                    aria-label="输入行程需求"
+                    placeholder={
+                      busy
+                        ? "正在规划…"
+                        : demo
+                          ? "输入回放语句，或选择示例"
+                          : "输入行程需求或修改计划…"
+                    }
+                    disabled={disabled}
+                    maxLength={500}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <button
+                    aria-label="发送"
+                    disabled={disabled || !draft.trim()}
+                  >
+                    <Send />
+                  </button>
+                </form>
+              </footer>
+            )}
+          </aside>
+        )}
       </main>
       <dialog ref={dialog} onCancel={() => setPanel("")}>
         <div className="title">
@@ -890,6 +1095,42 @@ function App() {
             <X />
           </button>
         </div>
+        {panel === "文字输入" && (
+          <>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setPanel("");
+                send(draft);
+              }}
+            >
+              <input
+                autoFocus
+                aria-label="输入行程需求"
+                placeholder="停车后输入行程需求"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                maxLength={500}
+              />
+              <button aria-label="发送" disabled={!draft.trim()}>
+                <Send />
+              </button>
+            </form>
+            {demo &&
+              ["直接回家", "重新规划", "快递明天拿，充电时间不变"].map((t) => (
+                <button
+                  className="record"
+                  key={t}
+                  onClick={() => {
+                    setPanel("");
+                    send(t);
+                  }}
+                >
+                  {t}
+                </button>
+              ))}
+          </>
+        )}
         {panel === "场景演示" && demo && (
           <>
             <p>
@@ -1018,7 +1259,7 @@ function App() {
             ))
           ))}
       </dialog>
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

@@ -1100,3 +1100,243 @@ header {
     flex-wrap: wrap;
   }
 }
+
+.drive .arrival,
+.drive .zoom,
+.drive .legend,
+.drive .subtitle {
+  display: none;
+}
+.drive .maplabel {
+  background: #0b1726cc;
+  border: 0;
+}
+.drive .city {
+  touch-action: auto;
+  pointer-events: none;
+  height: 100%;
+}
+.drive .city .activePath {
+  animation: none;
+}
+.drive .city text:not(g:has(> title) > text) {
+  opacity: 0.38;
+}
+.drive .city g:has(> title) text {
+  font-size: 20px;
+}
+.drivePanel {
+  justify-content: center;
+  gap: clamp(20px, 5vh, 54px);
+  padding: clamp(24px, 3.2vw, 60px);
+  overflow: auto;
+  min-width: 0;
+  justify-content: safe center;
+}
+.driveSummary {
+  border-left: 5px solid var(--mint);
+  padding-left: 22px;
+  animation: enter 0.25s ease-out;
+}
+.driveLabel {
+  display: flex;
+  align-items: center;
+  color: var(--mint);
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.driveSummary.risk {
+  border-color: var(--amber);
+}
+.risk .driveLabel {
+  color: var(--amber);
+}
+.drive h1 {
+  margin: 12px 0 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: clamp(64px, 6vw, 105px);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+}
+.drive h1.short {
+  font-size: 34px;
+}
+.drive h1 small {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.driveStops,
+.driveStops span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.driveStops {
+  font-size: clamp(22px, 1.85vw, 34px);
+  font-weight: bold;
+}
+.driveStops svg {
+  color: var(--cyan);
+  width: 20px;
+}
+.driveSummary p {
+  margin: 14px 0 0;
+  font-size: 18px;
+  color: #b9cbe0;
+}
+.drivePanel .primary {
+  margin: 0;
+  font-size: 24px;
+  min-height: 78px;
+  border-radius: 20px;
+}
+.drivePanel button svg {
+  height: 26px;
+  width: 26px;
+}
+.voiceActions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+}
+.voiceActions button {
+  flex-direction: column;
+  min-height: 76px;
+  flex: 1;
+  font-size: 16px;
+  color: #d7e8ff;
+}
+.voiceActions .microphone {
+  background: #173448;
+  border: 1px solid #38748c;
+  color: var(--cyan);
+  flex: 2;
+  border-radius: 20px;
+  font-size: 19px;
+  font-weight: bold;
+  flex-direction: row;
+}
+.voiceActions .microphone[aria-pressed="true"] {
+  background: #153e3d;
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.voice [role="status"] {
+  text-align: center;
+  font-size: 15px;
+  color: var(--muted);
+  margin-top: 14px;
+}
+.voice [role="status"].voiceError {
+  color: var(--amber);
+}
+.voice:has([aria-pressed="true"]) [role="status"] {
+  color: var(--mint);
+  font-size: 19px;
+}
+@media (max-width: 850px) {
+  .drive .left {
+    height: 38dvh;
+    min-height: 220px;
+    max-height: 430px;
+  }
+  .drivePanel {
+    gap: 20px;
+    padding: 22px;
+  }
+  .driveSummary {
+    padding-left: 16px;
+  }
+  .drive h1 {
+    font-size: 56px;
+    margin: 8px 0 14px;
+  }
+  .drive h1 small,
+  .driveLabel {
+    font-size: 17px;
+  }
+  .driveSummary p {
+    font-size: 16px;
+    margin-top: 9px;
+  }
+  .drivePanel .primary {
+    min-height: 62px;
+  }
+  .voiceActions {
+    gap: 5px;
+  }
+  .voiceActions .microphone {
+    font-size: 17px;
+  }
+  .voiceActions button {
+    min-height: 66px;
+  }
+  .layout {
+    font-size: 13px;
+  }
+  .layout svg {
+    display: none;
+  }
+  .detail .mode {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .detail .brand svg,
+  .drive .mode i {
+    display: none;
+  }
+  .driveStops {
+    font-size: 20px;
+  }
+  .driveStops span,
+  .driveStops {
+    gap: 5px;
+  }
+}
+@media (max-width: 365px) {
+  .drive .mode {
+    display: none;
+  }
+  .detail .brand {
+    font-size: 15px;
+  }
+}
+@media (max-height: 560px) and (min-width: 700px) {
+  .drive main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: calc(100dvh - 60px);
+  }
+  .drive .left {
+    height: 100%;
+  }
+  .drivePanel {
+    padding: 12px;
+    gap: 10px;
+  }
+  .drive h1 {
+    font-size: 38px;
+    margin: 5px 0;
+  }
+  .drivePanel .primary,
+  .voiceActions button {
+    min-height: 44px;
+    padding: 5px;
+  }
+  .driveSummary p,
+  .voice [role="status"] {
+    margin-top: 4px;
+  }
+  .voiceActions button {
+    flex-direction: row;
+  }
+}
